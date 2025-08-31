@@ -3,8 +3,12 @@
     "type": "project",
     "autoload": {
         "psr-4": {
-            "Shivang\\Backend\\": "src/"
-        }
+            "Shivang\\Backend\\": "src/",
+            "App\\Common\\": "common/"
+        },
+        "files": [
+            "common/functions/index.php"
+        ]
     },
     "require": {
         "doctrine/migrations": "^3.9",
