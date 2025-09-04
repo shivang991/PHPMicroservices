@@ -2,6 +2,7 @@
 
 namespace App\Common\Router;
 
+use App\Common\Exceptions\HttpException;
 use Exception;
 use ReflectionClass;
 
@@ -23,7 +24,7 @@ class Router
             }
         }
 
-        throw new Exception("$uri Not Found");
+        throw HttpException::notFound();
     }
 
     public function registerController(string $className)
@@ -89,7 +90,7 @@ class Router
             break;
         }
 
-        $insertPos = $m;
+        $insertPos = $low;
         $this->routes = array_merge(
             array_slice($this->routes, 0, $insertPos),
             [$route],

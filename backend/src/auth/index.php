@@ -6,21 +6,27 @@ namespace App\Auth;
 
 use App\Auth\Controllers\RegistrationController;
 use App\Common\Router\Router;
+use Dotenv\Dotenv;
+use Throwable;
 
 require_once __DIR__ . '/../../vendor/autoload.php';
 
-require base_path("src/auth/Controllers/RegistrationController.php");
+Dotenv::createImmutable(basePath(""))->load();
 
-// $uri = parse_url($_SERVER["REQUEST_URI"])["path"];
+require basePath("src/auth/Controllers/RegistrationController.php");
+
 
 $router = new Router();
 
-$router->registerController(RegistrationController::class);
 
-$router->handleRequest();
+try {
+    $router->registerController(RegistrationController::class);
+} catch (Throwable $t) {
+    renderThrowable($t);
+}
 
-// APIs
-// if (str_starts_with($uri, "/test")) {
-//     echo json_encode(["status" => "success", "message" => base_path("test.js")]);
-//     exit();
-// }
+try {
+    $router->handleRequest();
+} catch (Throwable $t) {
+    renderThrowable($t);
+}

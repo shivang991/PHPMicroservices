@@ -14,7 +14,7 @@ use Dotenv\Dotenv;
 
 
 // Load the environment variables
-Dotenv::createImmutable(__DIR__)->load();
+Dotenv::createImmutable(paths: __DIR__)->load();
 
 
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Common\Router;
 
+use App\Common\Exceptions\HttpException;
+use App\Common\Exceptions\ImplementationException;
 use Exception;
 
 class URL
@@ -50,7 +52,7 @@ class URL
                 $didMath = preg_match_all("/^\:([_a-zA-Z][_a-zA-Z0-9]*)$/", $urlPart, $matches);
 
                 if (!$didMath) {
-                    throw new Exception("");
+                    throw new ImplementationException(message: "Invalid URL parameter name: $urlPart");
                 }
 
                 $varName = $matches[1][0];
@@ -149,7 +151,8 @@ class URL
     public function extractParameters(string $uri)
     {
         $urlParts = array_values(array_filter(explode("/", $uri), fn($p) => $p !== ""));
-        if ($this->size !== count($urlParts)) throw new Exception("Invalid URL");
+        if ($this->size !== count($urlParts))
+            throw HttpException::internalServerError("Cannot extract parameters from given URI. Given: $uri, Extracting For: $this");
         $parameters = [];
         for ($i = 0; $i < $this->size; $i++) {
             $paramName = $this->dynamicParamNames[$i];

@@ -2,6 +2,8 @@
 
 namespace App\Common\Router;
 
+use App\Common\Exceptions\HttpException;
+use App\Common\Exceptions\ImplementationException;
 use Exception;
 use ReflectionMethod;
 use ReflectionNamedType;
@@ -66,7 +68,7 @@ class Route
     public function callHandler(string $httpMethod, string $uri)
     {
         if (!array_key_exists($httpMethod, $this->methodToCallables)) {
-            throw new Exception("Unsupported HTTP method $httpMethod");
+            throw HttpException::methodNotAllowed($httpMethod);
         }
 
         $callable = $this->methodToCallables[$httpMethod];
@@ -92,8 +94,6 @@ class Route
                 case "bool":
                     array_push($args, (bool)$argV);
                     break;
-                default:
-                    throw new Exception("Unsupported type $argument[type]");
             }
         }
 
@@ -106,12 +106,12 @@ class Route
     public function addHandler(string $httpMethod, URL $url, object $controllerInstance, string $methodName)
     {
         if (!in_array($httpMethod, self::SUPPORTED_HTTP_METHODS)) {
-            throw new Exception("Unsupported HTTP method $httpMethod");
+            throw new ImplementationException("Handler for $url registered with invalid HTTP method: $httpMethod");
         }
 
         // Make sure the URL is the same as the one being added
         if (!$this->url->isSame($url)) {
-            throw new Exception("");
+            throw new ImplementationException("Cannot add handler because URLs do not match. \"$url\" !== \"$this->url\"");
         }
 
         $reflection = ReflectionMethod::createFromMethodName(get_class($controllerInstance) . "::$methodName");
@@ -126,15 +126,14 @@ class Route
             $reflectionType = $parameter->getType();
 
             if ($reflectionType instanceof ReflectionUnionType) {
-                throw new Exception("Ambiguous type: union not allowed");
+                throw new ImplementationException("Union types not allowed for handler parameters. Given: $reflectionType");
             }
             if ($reflectionType instanceof ReflectionNamedType) {
                 $type = $reflectionType->getName();
             }
 
-
             if (!in_array($type, self::SUPPORTED_PARAM_TYPES)) {
-                throw new Exception("Unsupported type $type");
+                throw new ImplementationException("Unsupported type for handler parameter. Given: $type");
             }
 
             $controllerParamIndex = array_search($name, $controllerUrlParams);

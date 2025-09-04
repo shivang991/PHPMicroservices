@@ -13,7 +13,7 @@ function dd(mixed $data)
 /**
  * Get the absolute path to the given file.
  */
-function base_path(string $path): string
+function basePath(string $path = ""): string
 {
     return dirname(__DIR__, 2) . str_replace('/', DIRECTORY_SEPARATOR, '/' . $path);
 }
