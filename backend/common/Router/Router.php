@@ -12,19 +12,16 @@ class Router
     /** @var Route[] */
     protected $routes = [];
 
-    public function handleRequest()
-    {
-        $requestMethod = $_SERVER["REQUEST_METHOD"];
-        $uri = parse_url($_SERVER["REQUEST_URI"])["path"];
+    public function __construct() {}
 
+    public function findRouteMatch(string $requestMethod, string $uri)
+    {
         foreach ($this->routes as $route) {
-            if ($route->isMatch($uri)) {
-                $route->callHandler($requestMethod, $uri);
-                return;
-            }
+            $match = $route->getMatchOrNull($requestMethod, $uri);
+            if ($match) return $match;
         }
 
-        throw HttpException::notFound();
+        return null;
     }
 
     public function registerController(string $className)

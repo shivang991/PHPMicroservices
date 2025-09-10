@@ -14,18 +14,16 @@ use Dotenv\Dotenv;
 
 
 // Load the environment variables
-Dotenv::createImmutable(paths: __DIR__)->load();
+Dotenv::createImmutable(paths: basePath())->load();;
 
-
-
-$dbParams = (require __DIR__ . '/db/config.php')['app_db'];
+$dbParams = (require basePath("db/config.php"))['app_db'];
 
 $connection = DriverManager::getConnection($dbParams);
 
 // $config = new PhpFile('migrations.php'); // Or use one of the Doctrine\Migrations\Configuration\Configuration\* loaders
 $config = new ConfigurationArray([
     'migrations_paths' => [
-        'MyProject\Migrations' => './db/Migrations',
+        'MyProject\Migrations' => basePath('db/Migrations'),
     ]
 ]);
 $dependencyFactory = DependencyFactory::fromConnection($config, new ExistingConnection($connection));

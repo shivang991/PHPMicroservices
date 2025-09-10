@@ -19,16 +19,9 @@ class Route
         "PATCH",
     ];
 
-    protected const array SUPPORTED_PARAM_TYPES = [
-        "string",
-        "int",
-        "float",
-        "bool",
-    ];
-
     /**
      * Map of method name to respective callable
-     * @var array<string, callable>
+     * @var array<string, \Closure>
      */
     protected array $methodToCallables = [];
 
@@ -49,13 +42,6 @@ class Route
         return $this->url->isSame($other);
     }
 
-    /**
-     * Check if given URI matches the route
-     */
-    public function isMatch(string $uri)
-    {
-        return $this->url->isMatch($uri);
-    }
 
     public function getDynamicSize()
     {
@@ -63,10 +49,12 @@ class Route
     }
 
     /**
-     * Call the handler for the given HTTP method and URI
+     * Get RouteMatch object if given uri is a match for the route url
      */
-    public function callHandler(string $httpMethod, string $uri)
+    public function getMatchOrNull(string $httpMethod, string $uri)
     {
+        if (!$this->url->isMatch($uri)) return null;
+
         if (!array_key_exists($httpMethod, $this->methodToCallables)) {
             throw HttpException::methodNotAllowed($httpMethod);
         }
@@ -74,30 +62,7 @@ class Route
         $callable = $this->methodToCallables[$httpMethod];
         $arguments = $this->methodToArguments[$httpMethod];
 
-
-        // Resolve parameters
-        $args = [];
-        $extractedParameters = $this->url->extractParameters($uri);
-        foreach ($arguments as $argument) {
-            $argV = $extractedParameters[$argument["name"]];
-
-            switch ($argument["type"]) {
-                case "string":
-                    array_push($args, (string)$argV);
-                    break;
-                case "int":
-                    array_push($args, (int)$argV);
-                    break;
-                case "float":
-                    array_push($args, (float)$argV);
-                    break;
-                case "bool":
-                    array_push($args, (bool)$argV);
-                    break;
-            }
-        }
-
-        $callable($args);
+        return new RouteMatch($callable, $arguments, $this->url);
     }
 
     /**
@@ -130,10 +95,6 @@ class Route
             }
             if ($reflectionType instanceof ReflectionNamedType) {
                 $type = $reflectionType->getName();
-            }
-
-            if (!in_array($type, self::SUPPORTED_PARAM_TYPES)) {
-                throw new ImplementationException("Unsupported type for handler parameter. Given: $type");
             }
 
             $controllerParamIndex = array_search($name, $controllerUrlParams);

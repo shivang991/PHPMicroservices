@@ -2,9 +2,8 @@
 
 namespace App\Auth\Controllers;
 
-use App\Common\Exceptions\HttpException;
 use App\Common\Router\RouteHandler;
-use Exception;
+use App\Common\Services\Database;
 
 class RegistrationController
 {
@@ -22,11 +21,10 @@ class RegistrationController
     }
 
     #[RouteHandler("POST", "/register/:id")]
-    public function postTest(string $id)
+    public function postTest(string $id, Database $database)
     {
-        header("Content-Type: application/json");
         // throw new Exception("Helo");
         // throw HttpException::internalServerError("test");
-        echo json_encode(value: ["message" => "success"]);
+        renderJson(["message" => "Hello $id", "db" => $database->ping()]);
     }
 }
