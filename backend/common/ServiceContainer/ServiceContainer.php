@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Common\ServiceContainer;
 
-use App\Common\Exceptions\ImplementationException;
+use App\Common\Kernel\ResultWithImplementationErrors;
+use Exception;
 use ReflectionClass;
 use Throwable;
 
@@ -19,8 +20,14 @@ class ServiceContainer
 
     public function registerService(string $serviceClass)
     {
+
+        /**
+         * @var ResultWithImplementationErrors<null>
+         */
+        $result = new ResultWithImplementationErrors();
+
         if ($this->isRegistered($serviceClass)) {
-            throw new ImplementationException("Cannot register service: $serviceClass has already been registered");
+            $result->addImplementationError("Cannot register service: $serviceClass has already been registered");
         }
 
         $refl = new ReflectionClass($serviceClass);
@@ -28,26 +35,27 @@ class ServiceContainer
         $attributes = $refl->getAttributes(name: Service::class);
 
         if (count($attributes) === 0) {
-            throw new ImplementationException("Cannot register service: $serviceClass does not have the Service attribute");
+            $result->addImplementationError("Cannot register service: $serviceClass does not have the Service attribute");
         }
 
         if (count($attributes) > 1) {
-            throw new ImplementationException("Cannot register service: $serviceClass has more than one Service attribute");
+            $result->addImplementationError("Cannot register service: $serviceClass has more than one Service attribute");
         }
 
         try {
             $instance = new $serviceClass();
         } catch (Throwable $t) {
-            throw new ImplementationException("Failed to instantiate $serviceClass with error: {$t->getMessage()}");
+            $result->addImplementationError("Failed to instantiate $serviceClass with error: {$t->getMessage()}");
         }
 
         $this->services[$serviceClass] = $instance;
+        return $result;
     }
 
     public function resolveService(string $serviceClass)
     {
         if (!$this->isRegistered($serviceClass)) {
-            throw new ImplementationException("Cannot resolve service: $serviceClass is not registered");
+            throw new Exception("ServiceContainer::resolveService can not resolve service \"$serviceClass\"");
         }
         return $this->services[$serviceClass];
     }

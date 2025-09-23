@@ -2,23 +2,15 @@
 
 namespace App\Common\Router;
 
-use App\Common\Exceptions\HttpException;
-use App\Common\Exceptions\ImplementationException;
-use Exception;
+use App\Common\Http\HttpRequestMethod;
+use App\Common\Http\HttpStatusCode;
+use App\Common\Kernel\ResultWithImplementationErrors;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionUnionType;
 
 class Route
 {
-    protected const array SUPPORTED_HTTP_METHODS = [
-        "GET",
-        "POST",
-        "PUT",
-        "DELETE",
-        "PATCH",
-    ];
-
     /**
      * Map of method name to respective callable
      * @var array<string, \Closure>
@@ -30,9 +22,9 @@ class Route
      * Map of method name to argument array
      * @var array<string, array{name:string,type:string}[]>
      */
-    protected array $methodToArguments = [];
+    public array $methodToArguments = [];
 
-    public function __construct(protected URL $url) {}
+    public function __construct(public URL $url) {}
 
     /**
      * Check if given URL represents the route URL with just the difference of parameter names
@@ -56,58 +48,68 @@ class Route
         if (!$this->url->isMatch($uri)) return null;
 
         if (!array_key_exists($httpMethod, $this->methodToCallables)) {
-            throw HttpException::methodNotAllowed($httpMethod);
+            return RouteMatch::failureMethodNotAllowed();
         }
 
         $callable = $this->methodToCallables[$httpMethod];
         $arguments = $this->methodToArguments[$httpMethod];
 
-        return new RouteMatch($callable, $arguments, $this->url);
+        return RouteMatch::successMatch($this->url, $callable, $arguments);
     }
 
     /**
      * Add a handler for the given HTTP method
      */
-    public function addHandler(string $httpMethod, URL $url, object $controllerInstance, string $methodName)
+    public function addHandler(HttpRequestMethod $httpMethod, URL $url, object $controllerInstance, string $methodName)
     {
-        if (!in_array($httpMethod, self::SUPPORTED_HTTP_METHODS)) {
-            throw new ImplementationException("Handler for $url registered with invalid HTTP method: $httpMethod");
-        }
+        /**
+         * @var ResultWithImplementationErrors<null>
+         */
+        $result = new ResultWithImplementationErrors();
+        $hasImplementationErr = false;
+
 
         // Make sure the URL is the same as the one being added
         if (!$this->url->isSame($url)) {
-            throw new ImplementationException("Cannot add handler because URLs do not match. \"$url\" !== \"$this->url\"");
+            $result->addImplementationError("Cannot add handler because URLs do not match. \"$url\" !== \"$this->url\"");
+            $hasImplementationErr = true;
         }
 
         $reflection = ReflectionMethod::createFromMethodName(get_class($controllerInstance) . "::$methodName");
 
         $routeUrlParams = $this->url->getParameterNames();
-        $controllerUrlParams = $url->getParameterNames();
+        $o2 = $url->getParameterNames();
 
-        $this->methodToArguments[$httpMethod] = [];
+        $arguments = [];
         foreach ($reflection->getParameters() as $parameter) {
             $name = $parameter->getName();
             $type = "string";
             $reflectionType = $parameter->getType();
 
             if ($reflectionType instanceof ReflectionUnionType) {
-                throw new ImplementationException("Union types not allowed for handler parameters. Given: $reflectionType");
+                $result->addImplementationError("Union types not allowed for handler parameters. Given: $reflectionType");
+                $hasImplementationErr = true;
+                continue;
             }
             if ($reflectionType instanceof ReflectionNamedType) {
                 $type = $reflectionType->getName();
             }
 
-            $controllerParamIndex = array_search($name, $controllerUrlParams);
-            if ($controllerParamIndex !== false) {
-                $name = $routeUrlParams[$controllerParamIndex];
+            // if it is a URL param, ensure that type is one of string, bool, int or float 
+            // and align parameter name with the "orignal" route URL
+            $o2I = array_search($name, $o2);
+            if ($o2I !== false) {
+                $name = $routeUrlParams[$o2I];
             }
 
-            array_push($this->methodToArguments[$httpMethod], [
-                "name" => $name,
-                "type" => $type,
-            ]);
+            $arguments[] = ["name" => $name, "type" => $type];
         }
 
-        $this->methodToCallables[$httpMethod] = fn(array $args) => $controllerInstance->$methodName(...$args);
+        if (!$hasImplementationErr) {
+            $this->methodToCallables[$httpMethod->value] = fn(array $args) => $controllerInstance->$methodName(...$args);
+            $this->methodToArguments[$httpMethod->value] = $arguments;
+        }
+
+        return $result;
     }
 }

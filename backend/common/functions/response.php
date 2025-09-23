@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Common\Exceptions\HttpException;
-
 /**
  * Render a json response
  */
@@ -13,38 +11,23 @@ function renderJson(array $data)
     $json = json_encode($data);
     if ($json === false) {
         $err = json_last_error_msg();
-        echo "{\"error\":\"json encode failed with error: $err\"}";
+        echo "{\"error\":{\"message\":\"json encode failed with error: $err\"}}";
         return;
     }
 
     echo $json;
 }
 
-function renderThrowable(Throwable $throwable)
+/**
+ * Get standard api response associative array
+ * @param array $data
+ * @param array{message:string,trace:array}|null $error
+ * @return array{data: array|null, error: array|null}
+ */
+function getResponseArray(?array $data = null, ?array $error = null)
 {
-    $statusCode = 500;
-
-    if ($throwable instanceof HttpException) {
-        $statusCode = $throwable->getHttpStatusCode();
-    }
-
-    http_response_code($statusCode);
-
-    if (isProd()) {
-        renderJson([
-            "error" => [
-                "message" => $throwable->getMessage()
-            ],
-            "data" => null
-        ]);
-        return;
-    }
-
-    renderJson([
-        "error" => [
-            "message" => $throwable->getMessage(),
-            "trace" => $throwable->getTrace()
-        ],
-        "data" => null
-    ]);
+    return [
+        "data" => $data,
+        "error" => $error
+    ];
 }

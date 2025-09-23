@@ -4,40 +4,43 @@ declare(strict_types=1);
 
 namespace App\Common\Router;
 
-use App\Common\Exceptions\HttpException;
-use App\Common\Exceptions\ImplementationException;
+use App\Common\Kernel\ResultWithImplementationErrors;
 use Exception;
 
 class URL
 {
 
-    /** @var string[] Static segments - empty if not static */
-    protected $staticSegments = [];
+    /**
+     * Summary of __construct
+     * @param string[] $staticSegments Static segments - empty if not static
+     * @param array $dynamicParamNames Parameter names for dynamic segments - empty if not dynamic
+     * @param int $size Number of segments in the URL
+     * @param int $dynamicSize Number of **dynamic** segments in the URL
+     */
+    public function __construct(
+        protected array $staticSegments,
+        protected array $dynamicParamNames,
+        protected int $size,
+        protected int $dynamicSize
+    ) {}
 
-    /** @var string[] Parameter names for dynamic segments - empty if not dynamic */
-    protected $dynamicParamNames = [];
-
-    protected $size = 0;
-    protected $dynamicSize = 0;
-
-    protected function addStaticPart(string $urlPart)
-    {
-        array_push($this->staticSegments, $urlPart);
-        array_push($this->dynamicParamNames, "");
-        $this->size++;
-    }
-
-    protected function addDynamicPart(string $paramName)
-    {
-        array_push($this->staticSegments, "");
-        array_push($this->dynamicParamNames, $paramName);
-        $this->size++;
-        $this->dynamicSize++;
-    }
-
-    public function __construct(string $urlString)
+    /**
+     * Create a URL object for a given valid pattern/string
+     * @param string $urlString
+     * @return ResultWithImplementationErrors<URL>
+     */
+    public static function fromString(string $urlString)
     {
         $parts = explode("/", $urlString);
+        $staticSegments = [];
+        $dynamicParamNames = [];
+        $size = 0;
+        $dynamicSize = 0;
+
+        /**
+         * @var ResultWithImplementationErrors<URL>
+         */
+        $result = new ResultWithImplementationErrors();
 
         foreach ($parts as $urlPart) {
             if ($urlPart === "") continue;
@@ -51,17 +54,39 @@ class URL
                 // - start with an alphabet or an underscore
                 $didMath = preg_match_all("/^\:([_a-zA-Z][_a-zA-Z0-9]*)$/", $urlPart, $matches);
 
-                if (!$didMath) {
-                    throw new ImplementationException(message: "Invalid URL parameter name: $urlPart");
+                if ($didMath) {
+                    $paramName = $matches[1][0];
+                } else {
+                    $result->addImplementationError("Invalid URL parameter name: $urlPart while parsing $urlString");
+                    $paramName = "_invalid_$dynamicSize";
                 }
 
-                $varName = $matches[1][0];
-                $this->addDynamicPart($varName);
+                // handle dynamic part
+                if (array_search($paramName, $dynamicParamNames) !== false) {
+                    $result->addImplementationError("Cannot have duplicate  parameters. Found duplicate \"$paramName\" while parsing $urlString");
+                    $paramName = "_invalid_$dynamicSize";
+                }
+                array_push($staticSegments, "");
+                array_push($dynamicParamNames, $paramName);
+                $size++;
+                $dynamicSize++;
                 continue;
             }
 
-            $this->addStaticPart($urlPart);
+            // handle static part
+            array_push($staticSegments, $urlPart);
+            array_push($dynamicParamNames, "");
+            $size++;
         }
+
+        $result->value = new URL(
+            staticSegments: $staticSegments,
+            dynamicParamNames: $dynamicParamNames,
+            size: $size,
+            dynamicSize: $dynamicSize
+        );
+
+        return $result;
     }
 
     /**
@@ -151,8 +176,10 @@ class URL
     public function extractParameters(string $uri)
     {
         $urlParts = array_values(array_filter(explode("/", $uri), fn($p) => $p !== ""));
-        if ($this->size !== count($urlParts))
-            throw HttpException::internalServerError("Cannot extract parameters from given URI. Given: $uri, Extracting For: $this");
+
+        if ($this->size !== count($urlParts)) {
+            throw new Exception("Cannot extract parameters from given URI. Given: $uri, Extracting For: $this");
+        }
         $parameters = [];
         for ($i = 0; $i < $this->size; $i++) {
             $paramName = $this->dynamicParamNames[$i];

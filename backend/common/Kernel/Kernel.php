@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 namespace App\Common\Kernel;
 
-use App\Common\Exceptions\HttpException;
-use App\Common\Exceptions\ImplementationException;
 use App\Common\Http\Request;
+use App\Common\Http\Response;
 use App\Common\Router\Router;
 use App\Common\ServiceContainer\ServiceContainer;
-use App\Common\Services\Database;
 
 class Kernel
 {
 
     protected Router $router;
     protected ServiceContainer $serviceContainer;
+
+    /**
+     * @var array[][]
+     */
+    protected array $implementationErrors = [];
 
     public function __construct()
     {
@@ -25,7 +28,8 @@ class Kernel
 
     public function registerController(string $className)
     {
-        $this->router->registerController($className);
+        $result = $this->router->registerController($className);
+        $this->implementationErrors[] = $result->getImplementationErrors();
     }
 
     public function registerService(string $serviceClass)
@@ -35,23 +39,34 @@ class Kernel
 
     public function handleRequest()
     {
-        $requestMethod = $_SERVER["REQUEST_METHOD"];
-        $uri = parse_url($_SERVER["REQUEST_URI"])["path"];
+        $request = new Request();
 
-        $match = $this->router->findRouteMatch($requestMethod, $uri);
+        $match = $this->router->findRouteMatch($request->getMethodName(), $request->getPath());
 
-        if (!$match) {
-            throw HttpException::notFound();
+        if ($match->isFailure()) {
+            Response::fromFailedRouteMatch($match)
+                ->appendImplementationErrors($this->implementationErrors)
+                ->render();
+            return;
         }
 
-        $urlParams = $match->url->extractParameters($uri);
+        $urlParams = $match->getURL()->extractParameters($request->getPath());
 
         // Resolve parameters
         $args = [];
-        foreach ($match->arguments as $argument) {
+        foreach ($match->getArguments() as $argument) {
             // Resolve route parameters
             if (array_key_exists($argument["name"], $urlParams)) {
                 $argV = $urlParams[$argument["name"]];
+
+                if (
+                    $argument["type"] !== "string" &&
+                    $argument["type"] !== "int" &&
+                    $argument["type"] !== "float" &&
+                    $argument["type"] !== "bool"
+                ) {
+                }
+
                 settype($argV, $argument["type"]);
                 array_push($args, $argV);
                 continue;
@@ -65,17 +80,33 @@ class Kernel
 
             // Resolve the Request object
             if ($argument["type"] === Request::class) {
-                array_push($args, $this->getRequestObject());
+                array_push($args, $request);
+                continue;
             }
 
-            throw new ImplementationException("Cannot resolve parameter {$argument["name"]}, type: {$argument["type"]}");
+            Response::internalServerError("Cannot resolve parameter {$argument["name"]}, type: {$argument["type"]}")
+                ->appendImplementationErrors(...$this->implementationErrors)
+                ->render();
+            return;
         }
 
-        call_user_func($match->closure, $args);
-    }
+        $returnVal = call_user_func($match->getClosure(), $args);
 
-    protected function getRequestObject()
-    {
-        return new Request();
+        if ($returnVal instanceof Response) {
+            $returnVal
+                ->appendImplementationErrors(...$this->implementationErrors)
+                ->render();
+            return;
+        }
+
+        if (is_array($returnVal)) {
+            renderJson($returnVal);
+            return;
+        }
+
+        if (is_string($returnVal)) {
+            echo $returnVal;
+            return;
+        }
     }
 }

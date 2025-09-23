@@ -2,8 +2,7 @@
 
 namespace App\Common\Router;
 
-use App\Common\Exceptions\HttpException;
-use Exception;
+use App\Common\Kernel\ResultWithImplementationErrors;
 use ReflectionClass;
 
 class Router
@@ -21,41 +20,49 @@ class Router
             if ($match) return $match;
         }
 
-        return null;
+        return RouteMatch::failureMatchNotFound();
     }
 
     public function registerController(string $className)
     {
+        /**
+         * @var ResultWithImplementationErrors<null>
+         */
+        $result = new ResultWithImplementationErrors();
         $reflection = new ReflectionClass($className);
 
         $controllerInstance = new $className();
 
         foreach ($reflection->getMethods() as $method) {
-
             foreach ($method->getAttributes() as $attribute) {
 
                 if ($attribute->getName() === RouteHandler::class) {
                     /** @var RouteHandler */
                     $routeData = $attribute->newInstance();
 
-                    $url = new URL($routeData->path);
+                    $urlResult = URL::fromString($routeData->path);
 
-                    $route = array_find($this->routes, fn($route) => $route->isURLSame($url));
+                    $route = array_find($this->routes, fn($route) => $route->isURLSame($urlResult->value));
 
                     if ($route === null) {
-                        $route = new Route($url);
+                        $route = new Route($urlResult->value);
                         $this->addRoute($route);
                     }
 
-                    $route->addHandler(
+                    $addHandlerResult = $route->addHandler(
                         httpMethod: $routeData->method,
-                        url: $url,
+                        url: $urlResult->value,
                         methodName: $method->getName(),
                         controllerInstance: $controllerInstance,
                     );
+
+                    $result
+                        ->mergeImplementationErrors($urlResult)
+                        ->mergeImplementationErrors($addHandlerResult);
                 }
             }
         }
+        return $result;
     }
 
     /**
@@ -71,7 +78,7 @@ class Router
         $routeDynSize = $route->getDynamicSize();
 
         while ($high >= $low) {
-            $m = ($high + $low) / 2;
+            $m = (int)(($high + $low) / 2);
 
             if ($this->routes[$m]->getDynamicSize() > $routeDynSize) {
                 $high = $m - 1;

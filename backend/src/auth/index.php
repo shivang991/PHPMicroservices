@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Auth;
 
 use App\Auth\Controllers\RegistrationController;
+use App\Common\Http\Response;
 use App\Common\Kernel\Kernel;
-use App\Common\Router\Router;
-use App\Common\ServiceContainer\ServiceContainer;
 use App\Common\Services\Database;
 use Dotenv\Dotenv;
 use Throwable;
@@ -27,11 +26,11 @@ try {
     $kernel->registerController(RegistrationController::class);
     $kernel->registerService(Database::class);
 } catch (Throwable $t) {
-    renderThrowable($t);
+    Response::fromThrowable($t)->render();
 }
 
 try {
     $kernel->handleRequest();
 } catch (Throwable $t) {
-    renderThrowable($t);
+    Response::fromThrowable($t)->render();
 }
